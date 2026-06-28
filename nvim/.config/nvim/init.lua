@@ -37,6 +37,31 @@ vim.opt.expandtab = true
 vim.opt.shiftwidth = 4
 vim.opt.tabstop = 4
 
+-- ---------------- Auto-reload files changed on disk ----------------
+-- `autoread` lets Neovim pick up external edits (e.g. `pnpm install`
+-- rewriting package.json / pnpm-lock.yaml) — but only re-checks the file on
+-- certain triggers. The autocmd below forces a check whenever we re-focus the
+-- terminal, switch buffers, or simply idle (CursorHold fires after
+-- `updatetime` = 250ms). FileChangedShellPost then notifies on reload.
+vim.opt.autoread = true
+local reload_grp = vim.api.nvim_create_augroup("AutoReadOnDiskChange", { clear = true })
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "CursorHoldI", "TermClose", "TermLeave" }, {
+  group = reload_grp,
+  callback = function()
+    -- Don't clobber the command line / a buffer you're actively editing in a
+    -- modal prompt; checktime is a no-op for unmodified buffers anyway.
+    if vim.fn.mode() ~= "c" then
+      vim.cmd("checktime")
+    end
+  end,
+})
+vim.api.nvim_create_autocmd("FileChangedShellPost", {
+  group = reload_grp,
+  callback = function()
+    vim.notify("File changed on disk — buffer reloaded", vim.log.levels.INFO)
+  end,
+})
+
 -- ---------------- Bootstrap lazy.nvim ----------------
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not vim.loop.fs_stat(lazypath) then
@@ -142,7 +167,7 @@ require("lazy").setup({
       { "nvim-treesitter/nvim-treesitter-textobjects", branch = "master" },
     },
     opts = {
-      ensure_installed = { "lua", "vim", "bash", "json", "toml", "rust", "ocaml", "ocaml_interface" },
+      ensure_installed = { "lua", "vim", "bash", "json", "toml", "rust", "ocaml", "ocaml_interface", "go", "gomod", "gosum", "gowork" },
       highlight = { enable = true, additional_vim_regex_highlighting = false },
       indent = { enable = true, disable = { "ocaml" } },
       -- Function/impl-aware motions and text objects (great for Rust impl blocks)
@@ -232,7 +257,7 @@ require("lazy").setup({
 
 -- ---------------- UI: tree + term + theme ----------------
 require("nvim-tree").setup({ view = { width = 30, side = "left" }, renderer = { group_empty = true }, hijack_cursor = true, filters = {
-    dotfiles = true,
+    dotfiles = false,
     custom = { "node_modules", ".git", ".cargo" },
   }, })
 vim.keymap.set("n", "<leader>e", ":NvimTreeToggle<CR>", { silent = true, desc = "Toggle file explorer" })
@@ -304,6 +329,21 @@ local spectre = require("spectre")
 vim.keymap.set("n", "<leader>sr", spectre.toggle, { desc = "Spectre: search & replace" })
 vim.keymap.set("n", "<leader>sw", function() spectre.open_visual({ select_word = true }) end,
   { desc = "Spectre: current word" })
+-- ---------------- OCaml LSP ----------------
+-- Launch ocamllsp through `opam exec` so it resolves to the *project-local*
+-- switch (the one with a matching `_opam/`), not whatever ocamllsp happens to
+-- be first on PATH. This avoids "Compiler version mismatch" errors when the
+-- project switch's compiler is newer than the global/default switch's.
+vim.lsp.config("ocamllsp", {
+  cmd = { "opam", "exec", "--", "ocamllsp" },
+})
+-- ocaml-lsp is intentionally NOT installed via Mason: a Mason-built server is
+-- compiled against one fixed compiler and breaks on projects using a different
+-- switch. opam installs a switch-matched server, and `opam exec` above picks
+-- the right one per project. Enable it explicitly since mason-lspconfig only
+-- auto-enables Mason-managed servers.
+vim.lsp.enable("ocamllsp")
+
 -- ---------------- Completion (no snippets) ----------------
 local cmp = require("cmp")
 cmp.setup({
@@ -337,13 +377,47 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 -- ---------------- Formatting ----------------
+-- Use Biome for JS/TS, but only in projects that actually have a Biome config.
+-- Returning {} elsewhere lets conform fall back to the LSP formatter, so other
+-- TypeScript projects keep their current behaviour. Biome runs the
+-- project-local binary (node_modules) and reads the project's biome.json (e.g.
+-- 2-space), which the ts_ls LSP fallback ignored while reindenting to 4 spaces.
+local function biome_if_configured(bufnr)
+  local found = vim.fs.find(
+    { "biome.json", "biome.jsonc" },
+    { upward = true, path = vim.api.nvim_buf_get_name(bufnr) }
+  )
+  if #found > 0 then
+    return { "biome-check" }
+  end
+  return {}
+end
+
 require("conform").setup({
   formatters_by_ft = {
     rust = { "rustfmt" },
     lua  = { "stylua" },
     json = { "jq" },
     ocaml = { "ocamlformat" },
+    -- goimports runs first (adds/removes & groups imports), then gofumpt
+    -- applies the stricter-than-gofmt formatting pass.
+    go = { "goimports", "gofumpt" },
+    javascript = biome_if_configured,
+    javascriptreact = biome_if_configured,
+    typescript = biome_if_configured,
+    typescriptreact = biome_if_configured,
   },
+})
+
+-- Web filetypes use 2-space indentation. The global default is 4 (for Rust and
+-- Go), so override it per buffer to match Biome and Prettier conventions.
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "jsonc", "css", "html" },
+  callback = function(args)
+    vim.bo[args.buf].shiftwidth = 2
+    vim.bo[args.buf].tabstop = 2
+    vim.bo[args.buf].softtabstop = 2
+  end,
 })
 -- Format-on-save for non-Rust filetypes. Rust is handled by its own hook
 -- below (clean imports first, then format), so exclude it here to avoid a
@@ -505,6 +579,40 @@ vim.lsp.config("ts_ls", {
 })
 vim.lsp.enable("ts_ls")
 
+-- ---------------- Go (first class) ----------------
+-- Install gopls via :Mason (or `go install golang.org/x/tools/gopls@latest`).
+-- Formatting is handled by conform (goimports + gofumpt), so gopls formatting
+-- is left off to avoid a duplicate/competing pass on save.
+vim.lsp.config("gopls", {
+  cmd = { "gopls" },
+  filetypes = { "go", "gomod", "gowork", "gotmpl" },
+  root_markers = { "go.work", "go.mod", ".git" },
+  on_attach = on_attach,
+  capabilities = capabilities,
+  settings = {
+    gopls = {
+      gofumpt = true,
+      staticcheck = true,
+      usePlaceholders = true,
+      analyses = {
+        unusedparams = true,
+        unusedwrite = true,
+        nilness = true,
+        shadow = true,
+      },
+      hints = {
+        assignVariableTypes = true,
+        compositeLiteralFields = true,
+        constantValues = true,
+        functionTypeParameters = true,
+        parameterNames = true,
+        rangeVariableTypes = true,
+      },
+    },
+  },
+})
+vim.lsp.enable("gopls")
+
 -- Haskell LSP (haskell-language-server via vim.lsp.start)
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "haskell",
@@ -632,6 +740,29 @@ if vim.fn.executable(codelldb_path) == 1 then
       command = codelldb_path,
       args = { "--port", "${port}" },
     },
+  }
+end
+
+-- Go debugging via delve. Uses `dlv dap` (delve's native DAP server); the
+-- adapter is spawned on demand. Install delve with `:MasonInstall delve` or
+-- `go install github.com/go-delve/delve/cmd/dlv@latest` (must be on PATH).
+do
+  local dap = require("dap")
+  dap.adapters.delve = function(callback, config)
+    callback({
+      type = "server",
+      port = "${port}",
+      executable = {
+        command = "dlv",
+        args = { "dap", "-l", "127.0.0.1:${port}" },
+      },
+    })
+  end
+  dap.configurations.go = {
+    { type = "delve", name = "Debug",                 request = "launch", program = "${file}" },
+    { type = "delve", name = "Debug package (cwd)",   request = "launch", program = "${workspaceFolder}" },
+    { type = "delve", name = "Debug test (file)",     request = "launch", mode = "test", program = "${file}" },
+    { type = "delve", name = "Debug test (package)",  request = "launch", mode = "test", program = "${workspaceFolder}" },
   }
 end
 
