@@ -15,6 +15,11 @@ vim.g.mapleader = " "
 vim.g.rustfmt_autosave = 0
 vim.g.loaded_rust_vim_plugin_autosave = 1
 vim.opt.termguicolors = true
+-- Terminal nvim inherits the terminal's font (WezTerm: Iosevka Term), so
+-- this only matters for GUI frontends like Neovide.
+if vim.g.neovide then
+  vim.opt.guifont = "Iosevka Term:h13"
+end
 vim.opt.number = true
 vim.opt.relativenumber = true
 vim.opt.signcolumn = "yes"
@@ -87,32 +92,25 @@ require("lazy").setup({
 {
   "numToStr/Comment.nvim",
   config = function()
-    require("Comment").setup({
-      mappings = false, -- disable default gc/gb so you don’t conflict
-    })
-
-    -- Normal-mode: toggle line comment
-    vim.keymap.set("n", "<leader>c", function()
-      require("Comment.api").toggle.linewise.current()
-    end, { silent = true })
-
-    -- Visual-mode: toggle selected block
-    vim.keymap.set("v", "<leader>c", function()
-      require("Comment.api").toggle.linewise(vim.fn.visualmode())
-    end, { silent = true })
-
-    -- Optional: block comment instead of linewise
-    -- Normal:
-    vim.keymap.set("n", "<leader>b", function()
-      require("Comment.api").toggle.blockwise.current()
-    end, { silent = true })
-
-    -- Visual:
-    vim.keymap.set("v", "<leader>b", function()
-      require("Comment.api").toggle.blockwise(vim.fn.visualmode())
-    end, { silent = true })
+    -- Default mappings: gcc / gc{motion} / visual gc for line comments,
+    -- gbc / gb{motion} / visual gb for block comments. These used to be
+    -- <leader>c / <leader>b, which clashed with the <leader>c… code group.
+    require("Comment").setup()
   end
 },
+
+  -- Lightbulb in the sign column when the cursor line has code actions
+  {
+    "kosayoda/nvim-lightbulb",
+    event = "LspAttach",
+    opts = {
+      autocmd = { enabled = true },
+      -- Above diagnostic signs (10–13 with severity_sort), so the bulb wins
+      -- on error lines, which are where quick fixes usually are. The error
+      -- itself is still shown inline by tiny-inline-diagnostic.
+      sign = { enabled = true, text = "💡", priority = 20 },
+    },
+  },
 
 
 
@@ -167,7 +165,7 @@ require("lazy").setup({
       { "nvim-treesitter/nvim-treesitter-textobjects", branch = "master" },
     },
     opts = {
-      ensure_installed = { "lua", "vim", "bash", "json", "toml", "rust", "ocaml", "ocaml_interface", "go", "gomod", "gosum", "gowork" },
+      ensure_installed = { "lua", "vim", "bash", "json", "toml", "rust", "ocaml", "ocaml_interface", "go", "gomod", "gosum", "gowork", "roc", "java", "kotlin", "gleam", "scala" },
       highlight = { enable = true, additional_vim_regex_highlighting = false },
       indent = { enable = true, disable = { "ocaml" } },
       -- Function/impl-aware motions and text objects (great for Rust impl blocks)
@@ -205,6 +203,49 @@ require("lazy").setup({
   { "williamboman/mason.nvim", opts = {} },
   { "williamboman/mason-lspconfig.nvim" },
     { "neovim/nvim-lspconfig" },
+  -- Auto-install the servers/formatters below on startup (run_on_start) so
+  -- there's no per-language :MasonInstall ritual — the Zed/VSCode experience.
+  -- New language? Add its Mason package name here and restart.
+  {
+    "WhoIsSethDaniel/mason-tool-installer.nvim",
+    dependencies = { "williamboman/mason.nvim" },
+    opts = {
+      ensure_installed = {
+        -- LSP servers
+        "lua-language-server",
+        "typescript-language-server",
+        "gopls",
+        "jdtls",
+        "pyright",
+        -- Formatters/linters. conform resolves these from PATH, and Mason's
+        -- bin dir is on PATH, so no wiring needed on the conform side.
+        "stylua",
+        "jq",
+        "goimports",
+        "gofumpt",
+        "google-java-format",
+        "ktlint",
+        "biome",
+        "ruff",
+      },
+      run_on_start = true,
+      auto_update = true,
+      -- Raw Mason package names are listed above, so don't let the
+      -- integrations re-interpret them as lspconfig/null-ls/dap names.
+      -- Servers are enabled manually via vim.lsp.enable() further below.
+      integrations = {
+        ["mason-lspconfig"] = false,
+        ["mason-null-ls"] = false,
+        ["mason-nvim-dap"] = false,
+      },
+    },
+  },
+  -- Deliberately NOT Mason-managed: rust-analyzer/rustfmt (rustaceanvim +
+  -- rustup), ocamllsp/ocamlformat (opam project-local switch), kotlin-lsp
+  -- (install.sh; Mason's build expires), roc (CLI on PATH), gleam (no Mason
+  -- package; compiler from the system package manager), metals (coursier:
+  -- `cs install metals`). Syntax highlighting is treesitter's job, not
+  -- Mason's — see ensure_installed in the nvim-treesitter block above.
 
   -- Rust first-class experience (successor to rust-tools)
   -- Exposes :RustLsp commands and config via vim.g.rustaceanvim
@@ -235,7 +276,7 @@ require("lazy").setup({
   {
     "folke/which-key.nvim",
     event = "VeryLazy",
-    opts = {},
+    opts = { spec = { { "<leader>c", group = "code" } } },
   },
 
   -- Debugging (nvim-dap). codelldb installed via :Mason; rustaceanvim's
@@ -285,10 +326,10 @@ vim.keymap.set("n", "<leader>tb", function()
   bacon_term:toggle()
 end, { silent = true, desc = "Toggle bacon (cargo clippy watcher)" })
 
-require("lualine").setup({ options = { theme = "github_dark_default", section_separators = "", component_separators = "" } })
+require("lualine").setup({ options = { theme = "warm_onedark", section_separators = "", component_separators = "" } })
 
 vim.o.background = "dark"
-vim.cmd.colorscheme("github_dark_default")
+vim.cmd.colorscheme("warm_onedark")
 
 -- Transparent background (relies on terminal opacity, e.g. wezterm window_background_opacity)
 local function make_transparent()
@@ -336,6 +377,7 @@ vim.keymap.set("n", "<leader>sw", function() spectre.open_visual({ select_word =
 -- project switch's compiler is newer than the global/default switch's.
 vim.lsp.config("ocamllsp", {
   cmd = { "opam", "exec", "--", "ocamllsp" },
+  capabilities = require("cmp_nvim_lsp").default_capabilities(),
 })
 -- ocaml-lsp is intentionally NOT installed via Mason: a Mason-built server is
 -- compiled against one fixed compiler and breaks on projects using a different
@@ -402,17 +444,27 @@ require("conform").setup({
     -- goimports runs first (adds/removes & groups imports), then gofumpt
     -- applies the stricter-than-gofmt formatting pass.
     go = { "goimports", "gofumpt" },
+    -- conform's built-in `roc` formatter calls `roc format`, which the new
+    -- compiler renamed to `roc fmt`; override the args (see formatters below).
+    roc = { "roc" },
+    java = { "google-java-format" },
+    kotlin = { "ktlint" },
+    gleam = { "gleam" },
     javascript = biome_if_configured,
     javascriptreact = biome_if_configured,
     typescript = biome_if_configured,
     typescriptreact = biome_if_configured,
+  },
+  formatters = {
+    roc = { args = { "fmt", "--stdin" } },
+    gleam = { command = "gleam", args = { "format", "--stdin" } },
   },
 })
 
 -- Web filetypes use 2-space indentation. The global default is 4 (for Rust and
 -- Go), so override it per buffer to match Biome and Prettier conventions.
 vim.api.nvim_create_autocmd("FileType", {
-  pattern = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "jsonc", "css", "html" },
+  pattern = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "jsonc", "css", "html", "gleam", "scala" },
   callback = function(args)
     vim.bo[args.buf].shiftwidth = 2
     vim.bo[args.buf].tabstop = 2
@@ -559,7 +611,10 @@ local function on_attach(client, bufnr)
   map("n", "gr", vim.lsp.buf.references, "List references")
   map("n", "E",  vim.lsp.buf.hover, "Hover docs")
   map("n", "<leader>rn", vim.lsp.buf.rename, "Rename symbol")
-  map("n", "<leader>ca", vim.lsp.buf.code_action, "Code action")
+  -- <leader>c… is the code group (which-key shows it as "code")
+  map({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, "Code action")
+  map({ "n", "v" }, "<leader>a", vim.lsp.buf.code_action, "Code action")
+  map("n", "<leader>cr", vim.lsp.buf.rename, "Rename symbol")
   map("n", "<leader>f", function() vim.lsp.buf.format({ async = false }) end, "Format buffer")
   -- Inlay hints toggle
   map("n", "<leader>ih", function()
@@ -569,12 +624,26 @@ local function on_attach(client, bufnr)
   end, "Toggle inlay hints")
 end
 
+-- Apply the LSP keymaps to every server, however it was started. Passing
+-- on_attach per server silently misses any server configured without it
+-- (that's how OCaml ended up with no <leader>a / E / gd).
+vim.api.nvim_create_autocmd("LspAttach", {
+  callback = function(args)
+    on_attach(vim.lsp.get_client_by_id(args.data.client_id), args.buf)
+  end,
+})
+
+-- Docs pop up when the mouse or cursor rests on a symbol (lua/auto_hover.lua)
+local auto_hover = require("auto_hover")
+auto_hover.setup()
+vim.keymap.set("n", "<leader>ch", function() auto_hover.toggle("cursor") end, { desc = "Toggle cursor auto-hover" })
+vim.keymap.set("n", "<leader>cH", function() auto_hover.toggle("mouse") end, { desc = "Toggle mouse auto-hover" })
+
 -- ---------------- TypeScript / JavaScript ----------------
 vim.lsp.config("ts_ls", {
   cmd = { "typescript-language-server", "--stdio" },
   filetypes = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
   root_markers = { "tsconfig.json", "package.json", ".git" },
-  on_attach = on_attach,
   capabilities = capabilities,
 })
 vim.lsp.enable("ts_ls")
@@ -587,7 +656,6 @@ vim.lsp.config("gopls", {
   cmd = { "gopls" },
   filetypes = { "go", "gomod", "gowork", "gotmpl" },
   root_markers = { "go.work", "go.mod", ".git" },
-  on_attach = on_attach,
   capabilities = capabilities,
   settings = {
     gopls = {
@@ -613,6 +681,82 @@ vim.lsp.config("gopls", {
 })
 vim.lsp.enable("gopls")
 
+-- ---------------- Roc ----------------
+-- Use the language server built into the `roc` CLI on PATH (`roc
+-- experimental-lsp`), NOT Mason's roc_language_server: Mason's package is
+-- pinned to a 2025 nightly of the old compiler, which rejects headerless
+-- files and other newer syntax with "Failed to parse Roc source file".
+-- Keeping the server and CLI the same binary keeps them in sync.
+-- Neovim 0.11 detects the `roc` filetype natively and nvim-lspconfig ships a
+-- roc_ls definition; enable it explicitly (mason-lspconfig's automatic_enable
+-- isn't set up here, so nothing enables it for us).
+vim.lsp.config("roc_ls", {
+  cmd = { "roc", "experimental-lsp" },
+  capabilities = capabilities,
+})
+vim.lsp.enable("roc_ls")
+
+-- ---------------- Java (JDK 25 via SDKMAN) ----------------
+-- Install with `:MasonInstall jdtls google-java-format`. jdtls itself runs on
+-- whatever `java` is on PATH (SDKMAN's current = 25, which satisfies its
+-- 21+ requirement). The lspconfig default cmd already gives each project its
+-- own -data workspace under stdpath("cache"). We register the SDKMAN JDK as a
+-- named runtime so projects that declare `--release 25` / toolchain 25 resolve
+-- it without a per-project settings file.
+-- Formatting is handled by conform (google-java-format), so jdtls' own
+-- formatter is left alone to avoid a competing pass on save.
+local sdkman_java = vim.fn.expand("$HOME/.sdkman/candidates/java/current")
+vim.lsp.config("jdtls", {
+  capabilities = capabilities,
+  settings = {
+    java = {
+      configuration = {
+        runtimes = {
+          { name = "JavaSE-25", path = sdkman_java, default = true },
+        },
+      },
+      -- Surface unused/nullness-style hints the same way we do for gopls.
+      inlayHints = { parameterNames = { enabled = "all" } },
+      signatureHelp = { enabled = true },
+      completion = { favoriteStaticMembers = { "org.junit.jupiter.api.Assertions.*" } },
+    },
+  },
+})
+vim.lsp.enable("jdtls")
+
+-- ---------------- Kotlin ----------------
+-- Compiler: `sdk install kotlin`. Formatter: `:MasonInstall ktlint`.
+-- Server: JetBrains' official kotlin-lsp (IntelliJ's Kotlin plugin, headless),
+-- installed by install.sh (install_kotlin_lsp) to ~/.local/share/kotlin-lsp
+-- and symlinked as `kotlin-lsp` on PATH. It is deliberately NOT the Mason
+-- package: kotlin-lsp ships on IntelliJ EAP builds that expire after ~30
+-- days ("This build of intellij-server has expired"), and Mason's registry
+-- lags behind JetBrains' download server, so the Mason build is frequently
+-- already dead. When it expires, re-run install_kotlin_lsp with a newer
+-- version (see https://github.com/Kotlin/kotlin-lsp/blob/main/RELEASES.md).
+-- It needs a Gradle/Maven project root, matching lspconfig's root_markers;
+-- loose .kt files get treesitter highlighting + ktlint formatting but no LSP.
+vim.lsp.config("kotlin_lsp", {
+  cmd = { "kotlin-lsp", "--stdio" },
+  capabilities = capabilities,
+})
+vim.lsp.enable("kotlin_lsp")
+
+-- ---------------- Gleam ----------------
+vim.lsp.config("gleam", {
+  capabilities = capabilities,
+})
+vim.lsp.enable("gleam")
+
+-- ---------------- Scala 3 (Metals) ----------------
+-- Install Metals via coursier: `cs install metals` (or :MasonInstall metals).
+-- Metals handles formatting via scalafmt internally, so no conform entry
+-- needed — the format-on-save lsp_fallback picks it up.
+vim.lsp.config("metals", {
+  capabilities = capabilities,
+})
+vim.lsp.enable("metals")
+
 -- Haskell LSP (haskell-language-server via vim.lsp.start)
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "haskell",
@@ -624,7 +768,6 @@ vim.api.nvim_create_autocmd("FileType", {
         vim.api.nvim_buf_get_name(args.buf),
         { "hie.yaml", "stack.yaml", "cabal.project", "package.yaml", ".git" }
       ),
-      on_attach = on_attach,
       capabilities = capabilities,
       settings = {
         haskell = {
@@ -659,16 +802,8 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.bo[args.buf].shiftwidth = 2
     vim.bo[args.buf].tabstop = 2
     vim.bo[args.buf].softtabstop = 2
-    vim.lsp.start({
-      name = "ocamllsp",
-      cmd = { "ocamllsp" },
-      root_dir = vim.fs.root(
-        vim.api.nvim_buf_get_name(args.buf),
-        { "dune-project", "dune-workspace", "*.opam", "esy.json", "package.json", ".merlin", ".git" }
-      ),
-      on_attach = on_attach,
-      capabilities = capabilities,
-    })
+    -- The server itself is started by vim.lsp.enable("ocamllsp") above
+    -- (through `opam exec`), so no vim.lsp.start here.
   end,
 })
 
@@ -677,7 +812,6 @@ vim.api.nvim_create_autocmd("FileType", {
 -- rustaceanvim picks up this table automatically.
 vim.g.rustaceanvim = {
   server = {
-    on_attach = on_attach,
     capabilities = capabilities,
     default_settings = {
       ["rust-analyzer"] = {
@@ -702,17 +836,22 @@ vim.g.rustaceanvim = {
 }
 
 -- Rust-specific keymaps: override the generic LSP maps with rustaceanvim's
--- richer :RustLsp equivalents in Rust buffers only.
-vim.api.nvim_create_autocmd("FileType", {
-  pattern = "rust",
+-- richer :RustLsp equivalents in Rust buffers only. Runs on LspAttach (after
+-- the generic maps above), not FileType, which fires before attach and would
+-- be overwritten by them.
+vim.api.nvim_create_autocmd("LspAttach", {
   callback = function(args)
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    if not client or client.name ~= "rust-analyzer" then return end
     local map = function(lhs, rhs, desc)
       vim.keymap.set("n", lhs, rhs, { buffer = args.buf, silent = true, desc = desc })
     end
     -- Hover actions (docs + jump to docs.rs, etc.); press again to enter the popup
-    map("K", function() vim.cmd.RustLsp("hover", "actions") end, "Rust hover actions")
+    -- (E, not K: colemak.lua moves K's role to E and uses K for insert-at-start)
+    map("E", function() vim.cmd.RustLsp("hover", "actions") end, "Rust hover actions")
     -- Grouped Rust code actions
     map("<leader>ca", function() vim.cmd.RustLsp("codeAction") end, "Rust code action")
+    map("<leader>a", function() vim.cmd.RustLsp("codeAction") end, "Rust code action")
     -- Run / debug the thing under the cursor (test, bin, example…)
     map("<leader>rr", function() vim.cmd.RustLsp("runnables") end, "Rust runnables")
     map("<leader>rd", function() vim.cmd.RustLsp("debuggables") end, "Rust debuggables")
@@ -797,7 +936,41 @@ vim.keymap.set("v", "<leader>j", ":m '>+1<CR>gv=gv", { silent = true, desc = "Mo
 vim.keymap.set("v", "<leader>k", ":m '<-2<CR>gv=gv", { silent = true, desc = "Move block up" })
 
 -- Terminal navigation
-vim.keymap.set("t", "<Esc>", [[<C-\><C-n>]], { silent = true, desc = "Exit terminal mode" })
+-- <Esc> leaves terminal mode, unless the terminal's foreground program needs
+-- Esc itself (e.g. a nested nvim opened by `git commit`); then it's passed through.
+local esc_passthrough = {
+  nvim = true, vim = true, vi = true, hx = true, helix = true,
+  lazygit = true, fzf = true, less = true, man = true, htop = true, btop = true,
+}
+local function read_line(path)
+  local f = io.open(path)
+  if not f then return nil end
+  local l = f:read("*l"); f:close()
+  return l
+end
+-- True if the terminal's foreground job (or anything it spawned, e.g. the
+-- editor launched by `git commit`) is a program that wants Esc.
+local function term_wants_esc()
+  local pid = vim.b.terminal_job_pid
+  if not pid then return false end
+  local stat = read_line("/proc/" .. pid .. "/stat")
+  -- after "(comm) ": state ppid pgrp session tty_nr tpgid
+  local tpgid = stat and stat:match("%) %S+ %S+ %S+ %S+ %S+ (%d+)")
+  if not tpgid or tpgid == tostring(pid) then return false end
+  local queue, seen = { tpgid }, 0
+  while #queue > 0 and seen < 32 do
+    local p = table.remove(queue, 1); seen = seen + 1
+    if esc_passthrough[read_line("/proc/" .. p .. "/comm") or ""] then return true end
+    for child in (read_line("/proc/" .. p .. "/task/" .. p .. "/children") or ""):gmatch("%d+") do
+      table.insert(queue, child)
+    end
+  end
+  return false
+end
+vim.keymap.set("t", "<Esc>", function()
+  if term_wants_esc() then return "<Esc>" end
+  return [[<C-\><C-n>]]
+end, { expr = true, silent = true, desc = "Exit terminal mode (pass Esc to TUIs)" })
 
 -- Window focus nav (layout-independent: physical arrow keys)
 vim.keymap.set("n", "<C-Left>",  "<C-w>h", { silent = true, desc = "Focus left window" })
@@ -824,18 +997,15 @@ require("tiny-inline-diagnostic").setup({
    })
 
 vim.keymap.set("n", "<leader>qq", ":qa<CR>", { desc = "Quit all" })
-local addr = vim.fn.stdpath("run") .. "/nvim-" .. vim.fn.getpid()
-vim.fn.serverstart(addr)
-vim.env.NVIM_LISTEN_ADDRESS = addr
 
 
 -- ---------------- Finish: How to use ----------------
 -- 1) :Lazy sync
 -- 2) :Mason (install rust-analyzer if not on PATH)
 -- 3) Open a Rust project (with Cargo.toml). rustaceanvim will auto-start.
---    - K → hover docs
+--    - E → hover docs (K on QWERTY; see lua/colemak.lua)
 --    - gd/gi/gr → defs/impls/refs
---    - <leader>rn / <leader>ca → rename/code actions
+--    - <leader>rn / <leader>a → rename/code actions
 --    - <leader>ih → toggle inlay hints
 --    - <leader>f → format (rustfmt)
 -- 4) <leader>e toggles file tree, <C-\> toggles terminal

@@ -61,7 +61,9 @@ path_prepend "/home/linuxbrew/.linuxbrew/sbin"
 path_prepend "$HOME/.sdkman/candidates/maven/current/bin"
 path_prepend "$HOME/.sdkman/candidates/java/current/bin"
 path_prepend "$HOME/.sdkman/candidates/gradle/current/bin"
+path_prepend "$HOME/.sdkman/candidates/kotlin/current/bin"
 path_prepend "/usr/local/go/bin"
+path_prepend "$HOME/go/bin"
 path_prepend "/opt/nvim-linux-x86_64/bin"
 path_prepend "/opt/homebrew/bin"
 path_prepend "/opt/homebrew/sbin"
@@ -92,7 +94,7 @@ fi
 # ---------------- Editor ----------------
 export EDITOR=nvim
 export VISUAL=nvim
-export GIT_EDITOR="nvr --remote-wait +'set bufhidden=wipe'"
+# export GIT_EDITOR="nvr --remote-wait +'set bufhidden=wipe'"  # nvr not installed; fall back to core.editor (nvim)
 
 # ---------------- Aliases ----------------
 alias vim="nvim"
@@ -144,7 +146,7 @@ if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
 fi
 
 # opam
-[ -r "$HOME/.opam/opam-init/init.sh" ] && . "$HOME/.opam/opam-init/init.sh" > /dev/null 2>&1
+test -r '/home/jon/.opam/opam-init/init.sh' && . '/home/jon/.opam/opam-init/init.sh' > /dev/null 2> /dev/null || true
 
 # zoxide (smart cd)
 if command -v zoxide >/dev/null 2>&1; then
@@ -186,3 +188,29 @@ fi
 
 # Attach ble.sh last, after all other setup has bound keys / set PROMPT_COMMAND.
 [[ ${BLE_VERSION-} ]] && ble-attach
+
+# direnv: load per-directory environments (e.g. nix shells)
+eval "$(direnv hook bash)"
+
+# GHC dev build (stage1) — built from ~/data/projects/haskell/ghc
+alias ghc-dev='/home/jon/data/projects/haskell/ghc/_build/stage1/bin/ghc'
+alias ghc-pkg-dev='/home/jon/data/projects/haskell/ghc/_build/stage1/bin/ghc-pkg'
+alias runghc-dev='/home/jon/data/projects/haskell/ghc/_build/stage1/bin/runghc'
+
+[ -f "/home/jon/.ghcup/env" ] && . "/home/jon/.ghcup/env" # ghcup-env
+# add Pulumi to the PATH
+export PATH=$PATH:/home/jon/.pulumi/bin
+
+# opencode
+export PATH=/home/jon/.opencode/bin:$PATH
+
+export PATH="$PATH:/home/jon/data/projects/roc/roc_nightly-linux_x86_64-2026-09-03-62fcb65"
+
+alias helix=hx
+
+
+# Added by Antigravity CLI installer
+export PATH="/home/jon/.local/bin:$PATH"
+
+# moonbit
+export PATH="$HOME/.moon/bin:$PATH"

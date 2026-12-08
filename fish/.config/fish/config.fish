@@ -17,6 +17,7 @@ for p in \
     $HOME/.sdkman/candidates/maven/current/bin \
     $HOME/.sdkman/candidates/java/current/bin \
     $HOME/.sdkman/candidates/gradle/current/bin \
+    $HOME/.sdkman/candidates/kotlin/current/bin \
     /usr/local/go/bin \
     /opt/nvim-linux-x86_64/bin \
     /opt/homebrew/bin \
@@ -190,3 +191,7 @@ if test -d "$NVM_DIR"
 end
 
 test -r '/home/jon/.opam/opam-init/init.fish' && source '/home/jon/.opam/opam-init/init.fish' > /dev/null 2> /dev/null; or true
+
+
+# Added by Antigravity CLI installer
+set -gx PATH "/home/jon/.local/bin" $PATH

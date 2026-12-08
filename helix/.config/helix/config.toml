@@ -1,0 +1,40 @@
+theme = "jellybeans-transparent"
+
+# No key remapping — navigation is handled by a hardware/arrow-key layer, so
+# Helix's default modal bindings are left untouched on purpose.
+
+[editor]
+line-number = "relative"
+cursorline = true
+mouse = true
+scrolloff = 6
+color-modes = true              # statusline mode indicator changes color
+bufferline = "multiple"         # show a bufferline once >1 buffer is open
+true-color = true
+completion-trigger-len = 1
+auto-format = true              # format-on-save where a language opts in (see languages.toml)
+
+[editor.cursor-shape]
+insert = "bar"
+normal = "block"
+select = "underline"
+
+[editor.lsp]
+display-messages = true
+display-inlay-hints = true      # rust-analyzer/HLS inlay hints inline (mirrors the nvim setup)
+
+[editor.indent-guides]
+render = true
+character = "▏"
+skip-levels = 1
+
+[editor.statusline]
+left = ["mode", "spinner", "file-name", "read-only-indicator", "file-modification-indicator"]
+center = []
+right = ["diagnostics", "selections", "position", "file-encoding", "file-type"]
+
+[editor.file-picker]
+hidden = false                  # show dotfiles in the file picker (still respects .gitignore)
+
+[editor.soft-wrap]
+enable = false

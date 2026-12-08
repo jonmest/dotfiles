@@ -1,0 +1,9 @@
+# Built-in jellybeans theme with a transparent background, so the terminal
+# (wezterm runs at window_background_opacity = 0.95) shows through — matching
+# the transparent setup in the nvim config.
+inherits = "jellybeans"
+
+"ui.background" = {}
+
+# Barely-there indent guides — dark gray that recedes into the background.
+"ui.virtual.indent-guide" = { fg = "#2a2a2a" }

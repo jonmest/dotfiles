@@ -23,7 +23,7 @@
   },
   "python.analysis.typeCheckingMode": "basic",
   "python.createEnvironment.trigger": "off",
-  "workbench.colorTheme": "GitHub Dark Default",
+  "workbench.colorTheme": "One Monokai",
   "haskell.manageHLS": "GHCup",
   "github.copilot.nextEditSuggestions.enabled": true,
   "editor.tabSize": 2,
@@ -88,7 +88,8 @@
     "server.path": "/home/jon/mary/target/release/mary-language-server",
   },
   "files.associations": {
-    "*.mary": "mary"
+    "*.mary": "mary",
+    "*.x": "alex"
   },
   "makefile.configureOnOpen": false,
   "chat.viewSessions.orientation": "stacked",
@@ -108,5 +109,14 @@
   "files.watcherExclude": {
     "**/.bloop": true,
     "**/.metals": true
+  },
+  "git.openRepositoryInParentFolders": "never",
+  "workbench.browser.showInTitleBar": false,
+  "chat.titleBar.openInAgentsWindow.enabled": false,
+  "editor.unicodeHighlight.includeStrings": false,
+  "claudeCode.focusView": false,
+  "workbench.editorAssociations": {
+    "*.copilotmd": "vscode.markdown.preview.editor",
+    "*.md": "vscode.markdown.preview.editor"
   }
 }

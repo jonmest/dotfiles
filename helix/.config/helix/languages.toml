@@ -1,0 +1,53 @@
+# =====================================================================
+# Language servers & per-language settings.
+# Helix ships sane defaults for these servers; this file only augments them.
+# =====================================================================
+
+# ---------------- Rust ----------------
+# Run clippy (not just `cargo check`) on save, mirroring the nvim setup.
+[language-server.rust-analyzer.config.check]
+command = "clippy"
+
+[language-server.rust-analyzer.config.cargo]
+allFeatures = true
+buildScripts = { enable = true }
+
+[language-server.rust-analyzer.config.procMacro]
+enable = true
+
+[language-server.rust-analyzer.config.inlayHints.lifetimeElisionHints]
+enable = "always"
+
+[[language]]
+name = "rust"
+auto-format = true              # rust-analyzer drives rustfmt on save
+
+# ---------------- Haskell ----------------
+# Helix already starts haskell-language-server-wrapper --lsp by default; we
+# only point its formatter at ormolu (HLS has a built-in ormolu plugin, so no
+# separate binary is required), matching the nvim config.
+[language-server.haskell-language-server.config.haskell]
+formattingProvider = "ormolu"
+
+[[language]]
+name = "haskell"
+auto-format = true
+
+# ---------------- TypeScript / JavaScript ----------------
+# Uses typescript-language-server (install: npm i -g typescript typescript-language-server).
+# Formatting is via the LSP (tsserver); swap to prettier here if you prefer.
+[[language]]
+name = "typescript"
+auto-format = true
+
+[[language]]
+name = "tsx"
+auto-format = true
+
+[[language]]
+name = "javascript"
+auto-format = true
+
+[[language]]
+name = "jsx"
+auto-format = true

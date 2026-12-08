@@ -24,6 +24,7 @@ The install script handles everything: system packages, Rust CLI tools, nerd fon
 | `fish/` | Fish shell | Aliases for eza/bat/lazygit, zoxide + starship init |
 | `starship/` | Starship prompt | Minimal layout, warm palette, terracotta prompt character |
 | `nvim/` | Neovim | Custom `claude` colorscheme, LSP, treesitter, telescope, lualine |
+| `helix/` | Helix | Transparent jellybeans theme, LSP for Rust/Haskell/TS (clippy on save, inlay hints) |
 | `bat/` | bat (cat replacement) | Syntax highlighting theme |
 | `git/` | Git | Delta pager with themed diffs, zdiff3 merge conflicts |
 | `lazygit/` | Lazygit | Themed UI, delta integration |
@@ -74,7 +75,7 @@ To re-stow after pulling changes:
 
 ```bash
 cd ~/dotfiles
-stow -R wezterm fish starship nvim bat git lazygit vscode
+stow -R wezterm fish starship nvim helix bat git lazygit vscode
 ```
 
 ## Fish aliases

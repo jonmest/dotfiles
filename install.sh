@@ -129,6 +129,59 @@ install_lazygit() {
   ok "lazygit installed"
 }
 
+install_editor_lsps() {
+  # Language servers for Helix (and nvim). rust-analyzer comes with rustup and
+  # haskell-language-server is managed separately (ghcup/nix); here we just
+  # cover the TypeScript server, which has no other install path in this repo.
+  if command -v typescript-language-server &>/dev/null; then
+    ok "typescript-language-server already installed"
+  elif command -v npm &>/dev/null; then
+    info "Installing typescript-language-server..."
+    npm install -g typescript typescript-language-server
+    ok "typescript-language-server installed"
+  else
+    warn "npm not found — skipping typescript-language-server (install Node, then: npm i -g typescript typescript-language-server)"
+  fi
+}
+
+install_kotlin_lsp() {
+  # JetBrains' official Kotlin language server. Not installed via Mason: it
+  # ships on IntelliJ EAP builds that expire after ~30 days and Mason's
+  # registry lags behind, so the Mason package is usually already expired.
+  # Bump KOTLIN_LSP_VERSION when the server starts printing "This build of
+  # intellij-server has expired" (releases: github.com/Kotlin/kotlin-lsp).
+  local version="${KOTLIN_LSP_VERSION:-263.4421.0}"
+  local base="$HOME/.local/share/kotlin-lsp"
+  local dest="$base/$version"
+
+  if [ -x "$dest/kotlin-server-$version/bin/intellij-server" ]; then
+    ok "kotlin-lsp $version already installed"
+  else
+    info "Installing kotlin-lsp $version..."
+    local arch suffix
+    arch=$(uname -m)
+    case "$arch" in
+      aarch64|arm64) suffix="-aarch64" ;;
+      *) suffix="" ;;
+    esac
+    local file="kotlin-server-${version}${suffix}.tar.gz"
+    local url="https://download.jetbrains.com/language-server/kotlin-server/${version}/${file}"
+    local tmp
+    tmp="$(mktemp -d)"
+    curl -fsSL "$url" -o "$tmp/$file"
+    curl -fsSL "$url.sha256" | awk -v f="$tmp/$file" '{print $1"  "f}' | sha256sum -c - >/dev/null
+    mkdir -p "$dest"
+    tar -xzf "$tmp/$file" -C "$dest"
+    chmod +x "$dest/kotlin-server-$version/bin/intellij-server"
+    rm -rf "$tmp"
+    ok "kotlin-lsp $version installed"
+  fi
+
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$dest/kotlin-server-$version" "$base/current"
+  ln -sfn "$base/current/bin/intellij-server" "$HOME/.local/bin/kotlin-lsp"
+}
+
 install_nerd_font() {
   local font_dir
   if [ "$DISTRO" = "macos" ]; then
@@ -161,13 +214,48 @@ install_nerd_font() {
   ok "JetBrainsMono Nerd Font installed"
 }
 
+install_iosevka() {
+  # Primary coding font for wezterm/nvim (terminal-optimized cut, sans-serif).
+  # For the slab-serif variant use PkgTTF-IosevkaTermSlab instead.
+  local font_dir
+  if [ "$DISTRO" = "macos" ]; then
+    font_dir="$HOME/Library/Fonts"
+  else
+    font_dir="$HOME/.local/share/fonts/iosevka"
+  fi
+
+  if [ "$DISTRO" = "macos" ]; then
+    if ls "$font_dir"/IosevkaTerm-*.ttf &>/dev/null; then
+      ok "Iosevka Term already installed"
+      return
+    fi
+  else
+    if fc-list | grep -qi "Iosevka Term"; then
+      ok "Iosevka Term already installed"
+      return
+    fi
+  fi
+
+  info "Installing Iosevka Term..."
+  local version
+  version=$(curl -s "https://api.github.com/repos/be5invis/Iosevka/releases/latest" | sed -n 's/.*"tag_name": "v\([^"]*\)".*/\1/p')
+  mkdir -p "$font_dir"
+  local tmp
+  tmp="$(mktemp -d)"
+  curl -fsSL "https://github.com/be5invis/Iosevka/releases/download/v${version}/PkgTTF-IosevkaTerm-${version}.zip" -o "$tmp/iosevka.zip"
+  unzip -o -q "$tmp/iosevka.zip" -d "$font_dir"
+  rm -rf "$tmp"
+  [ "$DISTRO" != "macos" ] && fc-cache -f "$font_dir" >/dev/null
+  ok "Iosevka Term installed"
+}
+
 # ---------- Stow configs ----------
 stow_configs() {
   info "Linking config files with stow..."
   cd "$DOTFILES_DIR"
 
   # These packages use ~/.config and stow normally on all platforms
-  local packages=(wezterm bash fish starship nvim bat git lazygit fontconfig)
+  local packages=(wezterm bash fish starship nvim helix bat git lazygit fontconfig)
   for pkg in "${packages[@]}"; do
     if [ -d "$pkg" ]; then
       stow --adopt "$pkg" 2>/dev/null || true
@@ -227,6 +315,9 @@ main() {
     install_rust_tools
     install_lazygit
     install_nerd_font
+    install_iosevka
+    install_editor_lsps
+    install_kotlin_lsp
   else
     warn "Skipping package installation (--no-packages)"
     if ! command -v stow &>/dev/null; then
